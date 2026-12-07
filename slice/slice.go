@@ -32,6 +32,27 @@ func DeleteElems[T comparable](s []T, elems ...T) (newS []T) {
 	return
 }
 
+// Deduplicate 移除 slice `s` 里的所有重复元素，保留原有顺序。
+func Deduplicate[T cmp.Ordered](s []T) (newS []T) {
+	if len(s) == 0 {
+		return
+	}
+
+	m := make(map[T]bool, len(s))
+	newS = make([]T, 0, len(s))
+
+	for _, elem := range s {
+		if m[elem] {
+			continue
+		}
+
+		m[elem] = true
+		newS = append(newS, elem)
+	}
+
+	return
+}
+
 // DeduplicateAndSort 移除 slice `s` 里的所有重复元素，并按升序排序。
 func DeduplicateAndSort[T cmp.Ordered](s []T) (newS []T) {
 	if len(s) == 0 {
