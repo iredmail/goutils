@@ -1,6 +1,7 @@
 package slice
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,6 +21,38 @@ func TestDeleteElems(t *testing.T) {
 
 	newS := DeleteElems(s, elems...)
 	assert.Equal(t, []int{1, 1, 5, 5, 5}, newS)
+}
+
+func TestDeduplicate(t *testing.T) {
+	tests := []struct {
+		name string
+		s    []int
+		want []int
+	}{
+		{name: "nil", s: nil, want: nil},
+		{name: "empty", s: []int{}, want: nil},
+		{name: "single element", s: []int{1}, want: []int{1}},
+		{name: "no duplicates", s: []int{1, 2, 3}, want: []int{1, 2, 3}},
+		{name: "preserves first occurrence order", s: []int{3, 1, 3, 2, 1, 4, 2}, want: []int{3, 1, 2, 4}},
+		{name: "all duplicates", s: []int{2, 2, 2, 2}, want: []int{2}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := slices.Clone(tt.s)
+
+			assert.Equal(t, tt.want, Deduplicate(tt.s))
+			assert.Equal(t, original, tt.s)
+		})
+	}
+
+	t.Run("strings", func(t *testing.T) {
+		s := []string{"b", "a", "b", "c", "a"}
+		original := slices.Clone(s)
+
+		assert.Equal(t, []string{"b", "a", "c"}, Deduplicate(s))
+		assert.Equal(t, original, s)
+	})
 }
 
 func TestDeduplicateAndSort(t *testing.T) {
