@@ -145,17 +145,14 @@ func testResolverFactories(t *testing.T) []testResolverFactory {
 		{
 			name: "defaultResolver",
 			new: func(addr string) Resolver {
-				return &defaultResolver{
-					resolver: &net.Resolver{
-						PreferGo: true,
-						Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-							var d net.Dialer
+				return newDefaultResolver(&net.Resolver{
+					PreferGo: true,
+					Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+						var d net.Dialer
 
-							return d.DialContext(ctx, network, addr)
-						},
+						return d.DialContext(ctx, network, addr)
 					},
-					timeout: 2 * time.Second,
-				}
+				}, 2*time.Second)
 			},
 		},
 		{

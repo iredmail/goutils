@@ -1,6 +1,7 @@
 package dnsutils
 
 import (
+	"context"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -42,13 +43,45 @@ const (
 // include/redirect 目标不存在（NXDOMAIN 或没有 SPF 记录）属于确定的解析结果，不记为错误。
 // 有 SPF 记录但没有任何可静态确定的 IP/CIDR 时，返回空列表且 notfound 为 false。
 func ExpandSPFToIPs(r Resolver, domain string, maxQueries ...int) (notfound bool, cidrs []string, errText string) {
+	return ExpandSPFToIPsContext(context.Background(), r, domain, maxQueries...)
+}
+
+type resolverContextAdapter struct {
+	Resolver
+}
+
+func (a resolverContextAdapter) LookupSPFContext(_ context.Context, domain string) (bool, []string, string) {
+	return a.LookupSPF(domain)
+}
+
+func (a resolverContextAdapter) LookupAContext(_ context.Context, domain string) (bool, []string, string) {
+	return a.LookupA(domain)
+}
+
+func (a resolverContextAdapter) LookupAAAAContext(_ context.Context, domain string) (bool, []string, string) {
+	return a.LookupAAAA(domain)
+}
+
+func (a resolverContextAdapter) LookupMXContext(_ context.Context, domain string) (bool, []MXRecord, string) {
+	return a.LookupMX(domain)
+}
+
+// ExpandSPFToIPsContext 在取消 ctx 时停止递归 SPF 展开及正在进行的 DNS 查询。
+// 仅实现 ContextResolver 的 Resolver 才能保证取消正在进行的网络查询；旧实现保持原有解析行为。
+func ExpandSPFToIPsContext(ctx context.Context, r Resolver, domain string, maxQueries ...int) (notfound bool, cidrs []string, errText string) {
+	cr, ok := r.(ContextResolver)
+	if !ok {
+		cr = resolverContextAdapter{r}
+	}
+
 	maxQuery := defaultMaxSPFQueries
 	if len(maxQueries) > 0 && maxQueries[0] > 0 {
 		maxQuery = maxQueries[0]
 	}
 
 	e := spfExpander{
-		r:          r,
+		r:          cr,
+		ctx:        ctx,
 		maxQueries: maxQuery,
 		cache:      make(map[string][]netip.Prefix),
 		path:       make(map[string]struct{}),
@@ -86,7 +119,8 @@ func ExpandSPFToIPs(r Resolver, domain string, maxQueries ...int) (notfound bool
 
 // spfExpander 在一次 SPF 展开过程中保存缓存、递归路径和查询预算。
 type spfExpander struct {
-	r          Resolver
+	r          ContextResolver
+	ctx        context.Context
 	maxQueries int
 
 	// 同一域名在 include 链里可能被多次引用，按域名缓存解析结果，减少重复查询。
@@ -116,6 +150,10 @@ func (e *spfExpander) consumeQuery() bool {
 }
 
 func (e *spfExpander) expand(domain string, depth int) ([]netip.Prefix, []string) {
+	if err := e.ctx.Err(); err != nil {
+		return nil, []string{err.Error()}
+	}
+
 	if cached, ok := e.cache[domain]; ok {
 		return cached, nil
 	}
@@ -132,7 +170,7 @@ func (e *spfExpander) expand(domain string, depth int) ([]netip.Prefix, []string
 		return nil, []string{spfQueryLimitError}
 	}
 
-	notfound, records, errText := e.r.LookupSPF(dnsFQDN(domain))
+	notfound, records, errText := e.r.LookupSPFContext(e.ctx, dnsFQDN(domain))
 	if errText != "" {
 		return nil, []string{errText}
 	}
@@ -161,6 +199,12 @@ func (e *spfExpander) expand(domain string, depth int) ([]netip.Prefix, []string
 			break
 		}
 
+		if err := e.ctx.Err(); err != nil {
+			errs = append(errs, err.Error())
+
+			break
+		}
+
 		_, name, _ := parseSPFTerm(strings.ToLower(term))
 		if name == "all" {
 			sawAll = true
@@ -183,7 +227,7 @@ func (e *spfExpander) expand(domain string, depth int) ([]netip.Prefix, []string
 	}
 
 	// redirect 只在记录不含 all 时，于机制处理后展开。
-	if !sawAll && redirectTerm != "" && !e.limitReached {
+	if !sawAll && redirectTerm != "" && !e.limitReached && e.ctx.Err() == nil {
 		prefixes, termErrs := e.expandTerm(redirectTerm, domain, depth)
 		errs = append(errs, termErrs...)
 
@@ -261,7 +305,7 @@ func (e *spfExpander) expandAMechanism(host string, v4Bits, v6Bits int) ([]netip
 	var errs []string
 
 	if e.consumeQuery() {
-		_, ips, errText := e.r.LookupA(dnsFQDN(host))
+		_, ips, errText := e.r.LookupAContext(e.ctx, dnsFQDN(host))
 		if errText != "" {
 			errs = append(errs, errText)
 		}
@@ -269,8 +313,12 @@ func (e *spfExpander) expandAMechanism(host string, v4Bits, v6Bits int) ([]netip
 		prefixes = append(prefixes, spfIPPrefixes(ips, v4Bits, v6Bits)...)
 	}
 
+	if err := e.ctx.Err(); err != nil {
+		return prefixes, append(errs, err.Error())
+	}
+
 	if e.consumeQuery() {
-		_, ips, errText := e.r.LookupAAAA(dnsFQDN(host))
+		_, ips, errText := e.r.LookupAAAAContext(e.ctx, dnsFQDN(host))
 		if errText != "" {
 			errs = append(errs, errText)
 		}
@@ -287,7 +335,7 @@ func (e *spfExpander) expandMXMechanism(host string, v4Bits, v6Bits int) ([]neti
 		return nil, nil
 	}
 
-	notfound, mxs, errText := e.r.LookupMX(dnsFQDN(host))
+	notfound, mxs, errText := e.r.LookupMXContext(e.ctx, dnsFQDN(host))
 	if errText != "" {
 		return nil, []string{errText}
 	}
@@ -300,13 +348,17 @@ func (e *spfExpander) expandMXMechanism(host string, v4Bits, v6Bits int) ([]neti
 	var errs []string
 
 	for _, mx := range mxs {
+		if err := e.ctx.Err(); err != nil {
+			return prefixes, append(errs, err.Error())
+		}
+
 		mxHost := spfDomain(mx.MX)
 		if mxHost == "" {
 			continue
 		}
 
 		if e.consumeQuery() {
-			_, ips, errText := e.r.LookupA(dnsFQDN(mxHost))
+			_, ips, errText := e.r.LookupAContext(e.ctx, dnsFQDN(mxHost))
 			if errText != "" {
 				errs = append(errs, errText)
 			}
@@ -314,8 +366,12 @@ func (e *spfExpander) expandMXMechanism(host string, v4Bits, v6Bits int) ([]neti
 			prefixes = append(prefixes, spfIPPrefixes(ips, v4Bits, v6Bits)...)
 		}
 
+		if err := e.ctx.Err(); err != nil {
+			return prefixes, append(errs, err.Error())
+		}
+
 		if e.consumeQuery() {
-			_, ips, errText := e.r.LookupAAAA(dnsFQDN(mxHost))
+			_, ips, errText := e.r.LookupAAAAContext(e.ctx, dnsFQDN(mxHost))
 			if errText != "" {
 				errs = append(errs, errText)
 			}

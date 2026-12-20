@@ -11,11 +11,75 @@ import (
 	"time"
 )
 
-var _ Resolver = (*defaultResolver)(nil)
+var (
+	_ Resolver        = (*defaultResolver)(nil)
+	_ ContextResolver = (*defaultResolver)(nil)
+)
 
 type defaultResolver struct {
 	resolver *net.Resolver
 	timeout  time.Duration
+}
+
+type contextResolverConn struct {
+	net.Conn
+	stopCancellation func() bool
+}
+
+func (c *contextResolverConn) Close() error {
+	c.stopCancellation()
+
+	return c.Conn.Close()
+}
+
+type contextResolverPacketConn struct {
+	*contextResolverConn
+	packetConn net.PacketConn
+}
+
+func (c *contextResolverPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	return c.packetConn.ReadFrom(p)
+}
+
+func (c *contextResolverPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	return c.packetConn.WriteTo(p, addr)
+}
+
+func newDefaultResolver(resolver *net.Resolver, timeout time.Duration) *defaultResolver {
+	resolverWithCancel := &net.Resolver{
+		PreferGo:     resolver.PreferGo,
+		StrictErrors: resolver.StrictErrors,
+	}
+	dial := resolver.Dial
+	resolverWithCancel.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		var conn net.Conn
+		var err error
+		if dial != nil {
+			conn, err = dial(ctx, network, address)
+		} else {
+			var dialer net.Dialer
+			conn, err = dialer.DialContext(ctx, network, address)
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		// net.Resolver 只在读取前应用已有 deadline，取消时关闭连接才能中断后续读取。
+		stopCancellation := context.AfterFunc(ctx, func() {
+			_ = conn.Close()
+		})
+		connWithCancel := &contextResolverConn{Conn: conn, stopCancellation: stopCancellation}
+		if packetConn, ok := conn.(net.PacketConn); ok {
+			return &contextResolverPacketConn{
+				contextResolverConn: connWithCancel,
+				packetConn:          packetConn,
+			}, nil
+		}
+
+		return connWithCancel, nil
+	}
+
+	return &defaultResolver{resolver: resolverWithCancel, timeout: timeout}
 }
 
 // LookupHost 查询域名的 A 和 AAAA 记录，并分别返回 IPv4 和 IPv6 地址列表。
@@ -45,10 +109,19 @@ func (dr *defaultResolver) LookupHost(domain string) (notfound bool, ip4s, ip6s 
 
 // LookupA 查询域名的 A 记录，并返回 IPv4 地址列表。
 func (dr *defaultResolver) LookupA(domain string) (notfound bool, ip4s []string, errText string) {
-	ctx, cancel := context.WithTimeout(context.Background(), dr.timeout)
+	return dr.LookupAContext(context.Background(), domain)
+}
+
+// LookupAContext 查询域名的 A 记录，ctx 取消时中断查询并通过 errText 返回原因。
+func (dr *defaultResolver) LookupAContext(ctx context.Context, domain string) (notfound bool, ip4s []string, errText string) {
+	ctx, cancel := context.WithTimeout(ctx, dr.timeout)
 	defer cancel()
 
 	ips, err := dr.resolver.LookupNetIP(ctx, "ip4", domain)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return false, nil, ctxErr.Error()
+	}
+
 	notfound, errText = dr.isDNSErrorNoSuchHost(err)
 	if notfound || err != nil {
 		return
@@ -65,10 +138,19 @@ func (dr *defaultResolver) LookupA(domain string) (notfound bool, ip4s []string,
 
 // LookupAAAA 查询域名的 AAAA 记录，并返回 IPv6 地址列表。
 func (dr *defaultResolver) LookupAAAA(domain string) (notfound bool, ip6s []string, errText string) {
-	ctx, cancel := context.WithTimeout(context.Background(), dr.timeout)
+	return dr.LookupAAAAContext(context.Background(), domain)
+}
+
+// LookupAAAAContext 查询域名的 AAAA 记录，ctx 取消时中断查询并通过 errText 返回原因。
+func (dr *defaultResolver) LookupAAAAContext(ctx context.Context, domain string) (notfound bool, ip6s []string, errText string) {
+	ctx, cancel := context.WithTimeout(ctx, dr.timeout)
 	defer cancel()
 
 	ips, err := dr.resolver.LookupNetIP(ctx, "ip6", domain)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return false, nil, ctxErr.Error()
+	}
+
 	notfound, errText = dr.isDNSErrorNoSuchHost(err)
 	if notfound || err != nil {
 		return
@@ -82,11 +164,20 @@ func (dr *defaultResolver) LookupAAAA(domain string) (notfound bool, ip6s []stri
 }
 
 func (dr *defaultResolver) LookupMX(domain string) (notfound bool, records []MXRecord, errText string) {
-	ctx, cancel := context.WithTimeout(context.Background(), dr.timeout)
+	return dr.LookupMXContext(context.Background(), domain)
+}
+
+// LookupMXContext 查询域名的 MX 记录，ctx 取消时中断查询并通过 errText 返回原因。
+func (dr *defaultResolver) LookupMXContext(ctx context.Context, domain string) (notfound bool, records []MXRecord, errText string) {
+	ctx, cancel := context.WithTimeout(ctx, dr.timeout)
 	defer cancel()
 
 	var mxs []*net.MX
 	mxs, err := dr.resolver.LookupMX(ctx, domain)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return false, nil, ctxErr.Error()
+	}
+
 	notfound, errText = dr.isDNSErrorNoSuchHost(err)
 	if notfound || err != nil {
 		return
@@ -201,11 +292,20 @@ func (dr *defaultResolver) LookupSRV(domain, dnsTypeStr string) (notfound bool, 
 }
 
 func (dr *defaultResolver) LookupSPF(domain string) (notfound bool, records []string, errText string) {
-	ctx, cancel := context.WithTimeout(context.Background(), dr.timeout)
+	return dr.LookupSPFContext(context.Background(), domain)
+}
+
+// LookupSPFContext 查询域名的 SPF 记录，ctx 取消时中断查询并通过 errText 返回原因。
+func (dr *defaultResolver) LookupSPFContext(ctx context.Context, domain string) (notfound bool, records []string, errText string) {
+	ctx, cancel := context.WithTimeout(ctx, dr.timeout)
 	defer cancel()
 
 	var txts []string
 	txts, err := dr.resolver.LookupTXT(ctx, domain)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return false, nil, ctxErr.Error()
+	}
+
 	notfound, errText = dr.isDNSErrorNoSuchHost(err)
 	if notfound || err != nil {
 		return

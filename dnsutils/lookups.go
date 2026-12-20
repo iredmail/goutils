@@ -1,14 +1,14 @@
 package dnsutils
 
 import (
+	"context"
 	"net"
 	"regexp"
 	"strings"
 	"time"
 
-	"github.com/miekg/dns"
-
 	"github.com/iredmail/goutils/emailutils"
+	"github.com/miekg/dns"
 )
 
 var (
@@ -42,10 +42,7 @@ func NewResolver(server string, timeout int) Resolver {
 		}
 	}
 
-	return &defaultResolver{
-		resolver: net.DefaultResolver,
-		timeout:  timeoutDuration,
-	}
+	return newDefaultResolver(net.DefaultResolver, timeoutDuration)
 }
 
 type Resolver interface {
@@ -59,6 +56,14 @@ type Resolver interface {
 	LookupRecursiveSPF(domain string, _totalQueries int, dnsType ...uint16) (notfound bool, spf []string, totalQueries int, errText string)
 	LookupSRV(domain, dnsTypeStr string) (notfound bool, records []SRVRecord, errText string)
 	LookupPtr(ip string) (notfound bool, records []string, errText string)
+}
+
+// ContextResolver 是支持通过 context 取消 DNS 查询的解析器。
+type ContextResolver interface {
+	LookupSPFContext(ctx context.Context, domain string) (notfound bool, records []string, errText string)
+	LookupAContext(ctx context.Context, domain string) (notfound bool, ip4s []string, errText string)
+	LookupAAAAContext(ctx context.Context, domain string) (notfound bool, ip6s []string, errText string)
+	LookupMXContext(ctx context.Context, domain string) (notfound bool, records []MXRecord, errText string)
 }
 
 type MXRecord struct {

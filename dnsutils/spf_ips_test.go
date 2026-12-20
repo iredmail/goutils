@@ -1,11 +1,14 @@
 package dnsutils
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
@@ -424,4 +427,61 @@ func (legacySPFResolver) LookupSRV(string, string) (notfound bool, records []SRV
 
 func (legacySPFResolver) LookupPtr(string) (notfound bool, records []string, errText string) {
 	return
+}
+
+func TestExpandSPFToIPsContextCancellation(t *testing.T) {
+	for _, factory := range testResolverFactories(t) {
+		t.Run(factory.name, func(t *testing.T) {
+			started := make(chan struct{})
+			release := make(chan struct{})
+			defer close(release)
+
+			var once sync.Once
+			addr := startTestDNSServer(t, func(_ *dns.Msg, _ dns.Question, _ string) {
+				once.Do(func() { close(started) })
+				<-release
+			})
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			type result struct {
+				notfound bool
+				ips      []string
+				errText  string
+			}
+			resultCh := make(chan result, 1)
+			go func() {
+				notfound, ips, errText := ExpandSPFToIPsContext(ctx, factory.new(addr), "example.test")
+				resultCh <- result{notfound: notfound, ips: ips, errText: errText}
+			}()
+
+			select {
+			case <-started:
+			case <-time.After(2 * time.Second):
+				t.Fatal("DNS query did not start")
+			}
+
+			cancel()
+
+			select {
+			case got := <-resultCh:
+				assert.False(t, got.notfound)
+				assert.Empty(t, got.ips)
+				assert.Equal(t, context.Canceled.Error(), got.errText)
+			case <-time.After(time.Second):
+				t.Fatal("DNS query did not stop after context cancellation")
+			}
+		})
+	}
+}
+
+func TestExpandSPFToIPsContextUnsupportedResolver(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	notfound, ips, errText := ExpandSPFToIPsContext(ctx, legacySPFResolver{}, "example.test")
+	assert.False(t, notfound)
+	assert.Empty(t, ips)
+	assert.Equal(t, context.Canceled.Error(), errText)
 }

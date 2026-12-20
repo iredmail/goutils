@@ -2,6 +2,7 @@ package dnsutils
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,7 +10,10 @@ import (
 	"github.com/miekg/dns"
 )
 
-var _ Resolver = (*customResolver)(nil)
+var (
+	_ Resolver        = (*customResolver)(nil)
+	_ ContextResolver = (*customResolver)(nil)
+)
 
 type customResolver struct {
 	client  *dns.Client
@@ -43,8 +47,13 @@ func (cr *customResolver) LookupHost(domain string) (notfound bool, ip4s, ip6s [
 
 // LookupA 查询域名的 A 记录，并返回 IPv4 地址列表。
 func (cr *customResolver) LookupA(domain string) (notfound bool, ip4s []string, errText string) {
+	return cr.LookupAContext(context.Background(), domain)
+}
+
+// LookupAContext 查询域名的 A 记录，ctx 取消时中断查询并通过 errText 返回原因。
+func (cr *customResolver) LookupAContext(ctx context.Context, domain string) (notfound bool, ip4s []string, errText string) {
 	var answers []dns.RR
-	notfound, answers, errText = cr.exchange(domain, dns.TypeA)
+	notfound, answers, errText = cr.exchangeContext(ctx, domain, dns.TypeA)
 	if notfound || errText != "" {
 		return
 	}
@@ -65,8 +74,13 @@ func (cr *customResolver) LookupA(domain string) (notfound bool, ip4s []string, 
 
 // LookupAAAA 查询域名的 AAAA 记录，并返回 IPv6 地址列表。
 func (cr *customResolver) LookupAAAA(domain string) (notfound bool, ip6s []string, errText string) {
+	return cr.LookupAAAAContext(context.Background(), domain)
+}
+
+// LookupAAAAContext 查询域名的 AAAA 记录，ctx 取消时中断查询并通过 errText 返回原因。
+func (cr *customResolver) LookupAAAAContext(ctx context.Context, domain string) (notfound bool, ip6s []string, errText string) {
 	var answers []dns.RR
-	notfound, answers, errText = cr.exchange(domain, dns.TypeAAAA)
+	notfound, answers, errText = cr.exchangeContext(ctx, domain, dns.TypeAAAA)
 	if notfound || errText != "" {
 		return
 	}
@@ -84,8 +98,13 @@ func (cr *customResolver) LookupAAAA(domain string) (notfound bool, ip6s []strin
 }
 
 func (cr *customResolver) LookupMX(domain string) (notfound bool, records []MXRecord, errText string) {
+	return cr.LookupMXContext(context.Background(), domain)
+}
+
+// LookupMXContext 查询域名的 MX 记录，ctx 取消时中断查询并通过 errText 返回原因。
+func (cr *customResolver) LookupMXContext(ctx context.Context, domain string) (notfound bool, records []MXRecord, errText string) {
 	var answers []dns.RR
-	notfound, answers, errText = cr.exchange(domain, dns.TypeMX)
+	notfound, answers, errText = cr.exchangeContext(ctx, domain, dns.TypeMX)
 	if notfound || errText != "" {
 		return
 	}
@@ -224,8 +243,13 @@ func (cr *customResolver) LookupSRV(domain, dnsTypeStr string) (notfound bool, r
 }
 
 func (cr *customResolver) LookupSPF(domain string) (notfound bool, records []string, errText string) {
+	return cr.LookupSPFContext(context.Background(), domain)
+}
+
+// LookupSPFContext 查询域名的 SPF 记录，ctx 取消时中断查询并通过 errText 返回原因。
+func (cr *customResolver) LookupSPFContext(ctx context.Context, domain string) (notfound bool, records []string, errText string) {
 	var answers []dns.RR
-	notfound, answers, errText = cr.exchange(domain, dns.TypeTXT)
+	notfound, answers, errText = cr.exchangeContext(ctx, domain, dns.TypeTXT)
 	if notfound || errText != "" {
 		return
 	}
@@ -256,6 +280,38 @@ func (cr *customResolver) LookupRecursiveSPF(domain string, _totalQueries int, d
 }
 
 func (cr *customResolver) exchange(domain string, dnsType uint16) (notfound bool, answers []dns.RR, errText string) {
+	return cr.exchangeContext(context.Background(), domain, dnsType)
+}
+
+// exchangeDNSContext 在 ctx 取消时关闭连接，中断正在进行的 DNS 读写。
+// dns.Client.ExchangeContext 只会把调用时的 context deadline 应用到连接，不能响应后续取消。
+func exchangeDNSContext(ctx context.Context, client *dns.Client, msg *dns.Msg, address string) (*dns.Msg, error) {
+	conn, err := client.DialContext(ctx, address)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+
+		return nil, err
+	}
+
+	stopCancellation := context.AfterFunc(ctx, func() {
+		_ = conn.Close()
+	})
+	defer func() {
+		stopCancellation()
+		_ = conn.Close()
+	}()
+
+	response, _, err := client.ExchangeWithConnContext(ctx, msg, conn)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+
+	return response, err
+}
+
+func (cr *customResolver) exchangeContext(ctx context.Context, domain string, dnsType uint16) (notfound bool, answers []dns.RR, errText string) {
 	msg := new(dns.Msg)
 	msg.SetQuestion(dns.Fqdn(domain), dnsType)
 	// 显式带上 EDNS0，尽量减少长 TXT 记录因 UDP 报文过小而被截断的概率。
@@ -264,7 +320,7 @@ func (cr *customResolver) exchange(domain string, dnsType uint16) (notfound bool
 	// 复制一份 client，避免在 TCP 回退时直接修改共享的 resolver 配置。
 	client := *cr.client
 
-	r, _, err := client.Exchange(msg, cr.dnsAddr)
+	r, err := exchangeDNSContext(ctx, &client, msg, cr.dnsAddr)
 	if err != nil {
 		errText = err.Error()
 
@@ -283,7 +339,7 @@ func (cr *customResolver) exchange(domain string, dnsType uint16) (notfound bool
 		tcpClient := client
 		tcpClient.Net = "tcp"
 
-		r, _, err = tcpClient.Exchange(msg, cr.dnsAddr)
+		r, err = exchangeDNSContext(ctx, &tcpClient, msg, cr.dnsAddr)
 		if err != nil {
 			errText = err.Error()
 
