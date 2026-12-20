@@ -58,8 +58,8 @@ type Resolver interface {
 	LookupPtr(ip string) (notfound bool, records []string, errText string)
 }
 
-// ContextResolver 是支持通过 context 取消 DNS 查询的解析器。
-type ContextResolver interface {
+// contextResolver 是支持通过 context 取消 DNS 查询的解析器。
+type contextResolver interface {
 	LookupSPFContext(ctx context.Context, domain string) (notfound bool, records []string, errText string)
 	LookupAContext(ctx context.Context, domain string) (notfound bool, ip4s []string, errText string)
 	LookupAAAAContext(ctx context.Context, domain string) (notfound bool, ip6s []string, errText string)

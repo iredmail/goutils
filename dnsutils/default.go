@@ -13,7 +13,7 @@ import (
 
 var (
 	_ Resolver        = (*defaultResolver)(nil)
-	_ ContextResolver = (*defaultResolver)(nil)
+	_ contextResolver = (*defaultResolver)(nil)
 )
 
 type defaultResolver struct {

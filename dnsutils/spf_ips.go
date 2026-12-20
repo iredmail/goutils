@@ -67,9 +67,9 @@ func (a resolverContextAdapter) LookupMXContext(_ context.Context, domain string
 }
 
 // ExpandSPFToIPsContext 在取消 ctx 时停止递归 SPF 展开及正在进行的 DNS 查询。
-// 仅实现 ContextResolver 的 Resolver 才能保证取消正在进行的网络查询；旧实现保持原有解析行为。
+// 仅实现 contextResolver 的 Resolver 才能保证取消正在进行的网络查询；旧实现保持原有解析行为。
 func ExpandSPFToIPsContext(ctx context.Context, r Resolver, domain string, maxQueries ...int) (notfound bool, cidrs []string, errText string) {
-	cr, ok := r.(ContextResolver)
+	cr, ok := r.(contextResolver)
 	if !ok {
 		cr = resolverContextAdapter{r}
 	}
@@ -119,7 +119,7 @@ func ExpandSPFToIPsContext(ctx context.Context, r Resolver, domain string, maxQu
 
 // spfExpander 在一次 SPF 展开过程中保存缓存、递归路径和查询预算。
 type spfExpander struct {
-	r          ContextResolver
+	r          contextResolver
 	ctx        context.Context
 	maxQueries int
 
