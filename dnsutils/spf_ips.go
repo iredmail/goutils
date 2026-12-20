@@ -25,7 +25,7 @@ const (
 	spfQueryLimitError = "spf dns query limit exceeded"
 )
 
-// LookupRecursiveSPFIPs 递归展开域名的 SPF 记录，返回其中所有可静态确定的 IP/CIDR。
+// ExpandSPFToIPs 递归展开域名的 SPF 记录，返回其中所有可静态确定的 IP/CIDR。
 //
 // 返回的网段形如 "1.2.3.0/24"、"2001:db8::/32"，已去重并排序。
 // notfound 为 true 表示该域名没有发布 SPF 记录，调用方可据此回退到其它来源（例如 MX 记录）。
@@ -41,7 +41,7 @@ const (
 // 同一域名只有第一条 SPF 记录参与展开（多条 SPF 记录本身违反 RFC 7208）。
 // include/redirect 目标不存在（NXDOMAIN 或没有 SPF 记录）属于确定的解析结果，不记为错误。
 // 有 SPF 记录但没有任何可静态确定的 IP/CIDR 时，返回空列表且 notfound 为 false。
-func LookupRecursiveSPFIPs(r Resolver, domain string, maxQueries ...int) (notfound bool, cidrs []string, errText string) {
+func ExpandSPFToIPs(r Resolver, domain string, maxQueries ...int) (notfound bool, cidrs []string, errText string) {
 	maxQuery := defaultMaxSPFQueries
 	if len(maxQueries) > 0 && maxQueries[0] > 0 {
 		maxQuery = maxQueries[0]

@@ -119,7 +119,7 @@ func TestLookupSPFIPs(t *testing.T) {
 		t.Run(factory.name, func(t *testing.T) {
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
-					notfound, got, errText := LookupRecursiveSPFIPs(factory.new(addr), tt.domain)
+					notfound, got, errText := ExpandSPFToIPs(factory.new(addr), tt.domain)
 					assert.Empty(t, errText)
 					assert.Equal(t, tt.wantNotFound, notfound)
 					assert.Equal(t, tt.want, got)
@@ -132,7 +132,7 @@ func TestLookupSPFIPs(t *testing.T) {
 func TestLookupSPFIPsLegacyResolver(t *testing.T) {
 	var r Resolver = legacySPFResolver{}
 
-	notfound, cidrs, errText := LookupRecursiveSPFIPs(r, "legacy.test")
+	notfound, cidrs, errText := ExpandSPFToIPs(r, "legacy.test")
 	assert.False(t, notfound)
 	assert.Equal(t, []string{"192.0.2.1/32"}, cidrs)
 	assert.Empty(t, errText)
@@ -145,13 +145,13 @@ func TestLookupSPFIPsPartialFailure(t *testing.T) {
 		t.Run(factory.name, func(t *testing.T) {
 			// 子查询失败时仍返回已经拿到的网段，同时把错误暴露给调用方，
 			// 避免调用方把一次 DNS 故障当成网段真的消失了。
-			notfound, got, errText := LookupRecursiveSPFIPs(factory.new(addr), "spfip-partial.test")
+			notfound, got, errText := ExpandSPFToIPs(factory.new(addr), "spfip-partial.test")
 			assert.False(t, notfound)
 			assert.Equal(t, []string{"3.3.3.0/24"}, got)
 			assert.NotEmpty(t, errText)
 
 			// 完全没有结果时同样要暴露错误，避免被误判成“没有授权 IP”。
-			notfound, got, errText = LookupRecursiveSPFIPs(factory.new(addr), "spfip-fail.test")
+			notfound, got, errText = ExpandSPFToIPs(factory.new(addr), "spfip-fail.test")
 			assert.False(t, notfound)
 			assert.Empty(t, got)
 			assert.NotEmpty(t, errText)
@@ -212,19 +212,19 @@ func TestLookupSPFIPsQueryLimit(t *testing.T) {
 	for _, factory := range testResolverFactories(t) {
 		t.Run(factory.name, func(t *testing.T) {
 			// 默认预算足以展开 12 个 include，不返回错误。
-			notfound, got, errText := LookupRecursiveSPFIPs(factory.new(addr), "spfip-budget.test")
+			notfound, got, errText := ExpandSPFToIPs(factory.new(addr), "spfip-budget.test")
 			assert.False(t, notfound)
 			assert.Len(t, got, 12)
 			assert.Empty(t, errText)
 
 			// 显式传入更小的预算时提前停止，并保留已经拿到的网段。
-			notfound, got, errText = LookupRecursiveSPFIPs(factory.new(addr), "spfip-budget.test", 5)
+			notfound, got, errText = ExpandSPFToIPs(factory.new(addr), "spfip-budget.test", 5)
 			assert.False(t, notfound)
 			assert.Len(t, got, 4)
 			assert.Contains(t, errText, spfQueryLimitError)
 
 			// mx 机制中途耗尽预算时只保留已经查到的 MX 主机。
-			notfound, got, errText = LookupRecursiveSPFIPs(factory.new(addr), "spfip-budget-mx.test", 4)
+			notfound, got, errText = ExpandSPFToIPs(factory.new(addr), "spfip-budget-mx.test", 4)
 			assert.False(t, notfound)
 			assert.Equal(t, []string{"10.0.0.1/32"}, got)
 			assert.Contains(t, errText, spfQueryLimitError)
@@ -252,7 +252,7 @@ func TestLookupSPFIPsIncludeDepthLimit(t *testing.T) {
 	for _, factory := range testResolverFactories(t) {
 		t.Run(factory.name, func(t *testing.T) {
 			// maxSPFIncludeDepth+2 层 include 链会被深度限制截断，并把错误暴露出来。
-			notfound, got, errText := LookupRecursiveSPFIPs(factory.new(addr), "d0.test", 100)
+			notfound, got, errText := ExpandSPFToIPs(factory.new(addr), "d0.test", 100)
 			assert.False(t, notfound)
 			assert.Equal(t, []string{"10.0.0.0/8"}, got)
 			assert.Contains(t, errText, "include depth exceeded")
