@@ -80,9 +80,19 @@ func TestLookupSPFIPs(t *testing.T) {
 			domain: "spfip-loop.test",
 		},
 		{
-			name:   "redirect 不丢弃前面的机制",
+			name:   "无 all 时展开 redirect",
 			domain: "spfip-redirect.test",
 			want:   []string{"1.1.1.0/24", "2.2.2.0/24"},
+		},
+		{
+			name:   "all 忽略前置 redirect",
+			domain: "spfip-redirect-all.test",
+			want:   []string{"1.1.1.0/24"},
+		},
+		{
+			name:   "忽略 all 后的机制和 redirect",
+			domain: "spfip-all-first.test",
+			want:   []string{"1.1.1.0/24"},
 		},
 		{
 			name:   "跳过 - 和 ? 限定符",
@@ -109,7 +119,7 @@ func TestLookupSPFIPs(t *testing.T) {
 		t.Run(factory.name, func(t *testing.T) {
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
-					notfound, got, errText := factory.new(addr).LookupRecursiveSPFIPs(tt.domain)
+					notfound, got, errText := LookupRecursiveSPFIPs(factory.new(addr), tt.domain)
 					assert.Empty(t, errText)
 					assert.Equal(t, tt.wantNotFound, notfound)
 					assert.Equal(t, tt.want, got)
@@ -119,6 +129,15 @@ func TestLookupSPFIPs(t *testing.T) {
 	}
 }
 
+func TestLookupSPFIPsLegacyResolver(t *testing.T) {
+	var r Resolver = legacySPFResolver{}
+
+	notfound, cidrs, errText := LookupRecursiveSPFIPs(r, "legacy.test")
+	assert.False(t, notfound)
+	assert.Equal(t, []string{"192.0.2.1/32"}, cidrs)
+	assert.Empty(t, errText)
+}
+
 func TestLookupSPFIPsPartialFailure(t *testing.T) {
 	addr := startTestDNSServer(t, spfIPsTestResponder)
 
@@ -126,13 +145,13 @@ func TestLookupSPFIPsPartialFailure(t *testing.T) {
 		t.Run(factory.name, func(t *testing.T) {
 			// 子查询失败时仍返回已经拿到的网段，同时把错误暴露给调用方，
 			// 避免调用方把一次 DNS 故障当成网段真的消失了。
-			notfound, got, errText := factory.new(addr).LookupRecursiveSPFIPs("spfip-partial.test")
+			notfound, got, errText := LookupRecursiveSPFIPs(factory.new(addr), "spfip-partial.test")
 			assert.False(t, notfound)
 			assert.Equal(t, []string{"3.3.3.0/24"}, got)
 			assert.NotEmpty(t, errText)
 
 			// 完全没有结果时同样要暴露错误，避免被误判成“没有授权 IP”。
-			notfound, got, errText = factory.new(addr).LookupRecursiveSPFIPs("spfip-fail.test")
+			notfound, got, errText = LookupRecursiveSPFIPs(factory.new(addr), "spfip-fail.test")
 			assert.False(t, notfound)
 			assert.Empty(t, got)
 			assert.NotEmpty(t, errText)
@@ -193,19 +212,19 @@ func TestLookupSPFIPsQueryLimit(t *testing.T) {
 	for _, factory := range testResolverFactories(t) {
 		t.Run(factory.name, func(t *testing.T) {
 			// 默认预算足以展开 12 个 include，不返回错误。
-			notfound, got, errText := factory.new(addr).LookupRecursiveSPFIPs("spfip-budget.test")
+			notfound, got, errText := LookupRecursiveSPFIPs(factory.new(addr), "spfip-budget.test")
 			assert.False(t, notfound)
 			assert.Len(t, got, 12)
 			assert.Empty(t, errText)
 
 			// 显式传入更小的预算时提前停止，并保留已经拿到的网段。
-			notfound, got, errText = factory.new(addr).LookupRecursiveSPFIPs("spfip-budget.test", 5)
+			notfound, got, errText = LookupRecursiveSPFIPs(factory.new(addr), "spfip-budget.test", 5)
 			assert.False(t, notfound)
 			assert.Len(t, got, 4)
 			assert.Contains(t, errText, spfQueryLimitError)
 
 			// mx 机制中途耗尽预算时只保留已经查到的 MX 主机。
-			notfound, got, errText = factory.new(addr).LookupRecursiveSPFIPs("spfip-budget-mx.test", 4)
+			notfound, got, errText = LookupRecursiveSPFIPs(factory.new(addr), "spfip-budget-mx.test", 4)
 			assert.False(t, notfound)
 			assert.Equal(t, []string{"10.0.0.1/32"}, got)
 			assert.Contains(t, errText, spfQueryLimitError)
@@ -233,7 +252,7 @@ func TestLookupSPFIPsIncludeDepthLimit(t *testing.T) {
 	for _, factory := range testResolverFactories(t) {
 		t.Run(factory.name, func(t *testing.T) {
 			// maxSPFIncludeDepth+2 层 include 链会被深度限制截断，并把错误暴露出来。
-			notfound, got, errText := factory.new(addr).LookupRecursiveSPFIPs("d0.test", 100)
+			notfound, got, errText := LookupRecursiveSPFIPs(factory.new(addr), "d0.test", 100)
 			assert.False(t, notfound)
 			assert.Equal(t, []string{"10.0.0.0/8"}, got)
 			assert.Contains(t, errText, "include depth exceeded")
@@ -299,7 +318,11 @@ func spfIPsTestResponder(m *dns.Msg, q dns.Question, _ string) {
 		addTestTXT(m, q, "v=spf1 include:spfip-loop.test -all")
 
 	case q.Name == "spfip-redirect.test." && q.Qtype == dns.TypeTXT:
+		addTestTXT(m, q, "v=spf1 ip4:1.1.1.0/24 redirect=_r.test")
+	case q.Name == "spfip-redirect-all.test." && q.Qtype == dns.TypeTXT:
 		addTestTXT(m, q, "v=spf1 ip4:1.1.1.0/24 redirect=_r.test -all")
+	case q.Name == "spfip-all-first.test." && q.Qtype == dns.TypeTXT:
+		addTestTXT(m, q, "v=spf1 ip4:1.1.1.0/24 -all ip4:3.3.3.0/24 redirect=_r.test")
 	case q.Name == "_r.test." && q.Qtype == dns.TypeTXT:
 		addTestTXT(m, q, "v=spf1 ip4:2.2.2.0/24 -all")
 
@@ -357,4 +380,48 @@ func addTestMX(m *dns.Msg, q dns.Question, host string, preference uint16) {
 		Preference: preference,
 		Mx:         dns.Fqdn(host),
 	})
+}
+
+type legacySPFResolver struct{}
+
+func (legacySPFResolver) LookupHost(string) (notfound bool, ip4s, ip6s []string, errText string) {
+	return
+}
+
+func (legacySPFResolver) LookupA(string) (notfound bool, ip4s []string, errText string) {
+	return
+}
+
+func (legacySPFResolver) LookupAAAA(string) (notfound bool, ip6s []string, errText string) {
+	return
+}
+
+func (legacySPFResolver) LookupMX(string) (notfound bool, records []MXRecord, errText string) {
+	return
+}
+
+func (legacySPFResolver) LookupDKIM(string, string) (notfound bool, records []string, errText string) {
+	return
+}
+
+func (legacySPFResolver) LookupDMARC(string) (notfound bool, records []string, errText string) {
+	return
+}
+
+func (legacySPFResolver) LookupSPF(string) (notfound bool, records []string, errText string) {
+	records = []string{"v=spf1 ip4:192.0.2.1 -all"}
+
+	return
+}
+
+func (legacySPFResolver) LookupRecursiveSPF(string, int, ...uint16) (notfound bool, spf []string, totalQueries int, errText string) {
+	return
+}
+
+func (legacySPFResolver) LookupSRV(string, string) (notfound bool, records []SRVRecord, errText string) {
+	return
+}
+
+func (legacySPFResolver) LookupPtr(string) (notfound bool, records []string, errText string) {
+	return
 }

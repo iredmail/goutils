@@ -25,7 +25,7 @@ const (
 	spfQueryLimitError = "spf dns query limit exceeded"
 )
 
-// lookupRecursiveSPFIPs 递归展开域名的 SPF 记录，返回其中所有可静态确定的 IP/CIDR。
+// LookupRecursiveSPFIPs 递归展开域名的 SPF 记录，返回其中所有可静态确定的 IP/CIDR。
 //
 // 返回的网段形如 "1.2.3.0/24"、"2001:db8::/32"，已去重并排序。
 // notfound 为 true 表示该域名没有发布 SPF 记录，调用方可据此回退到其它来源（例如 MX 记录）。
@@ -41,7 +41,7 @@ const (
 // 同一域名只有第一条 SPF 记录参与展开（多条 SPF 记录本身违反 RFC 7208）。
 // include/redirect 目标不存在（NXDOMAIN 或没有 SPF 记录）属于确定的解析结果，不记为错误。
 // 有 SPF 记录但没有任何可静态确定的 IP/CIDR 时，返回空列表且 notfound 为 false。
-func lookupRecursiveSPFIPs(r Resolver, domain string, maxQueries ...int) (notfound bool, cidrs []string, errText string) {
+func LookupRecursiveSPFIPs(r Resolver, domain string, maxQueries ...int) (notfound bool, cidrs []string, errText string) {
 	maxQuery := defaultMaxSPFQueries
 	if len(maxQueries) > 0 && maxQueries[0] > 0 {
 		maxQuery = maxQueries[0]
@@ -154,12 +154,37 @@ func (e *spfExpander) expand(domain string, depth int) ([]netip.Prefix, []string
 	var errs []string
 
 	// 第一个字段固定是 v=spf1，其余才是机制和修饰符。
+	var redirectTerm string
+	sawAll := false
 	for _, term := range strings.Fields(records[0])[1:] {
 		if e.limitReached {
 			break
 		}
 
+		_, name, _ := parseSPFTerm(strings.ToLower(term))
+		if name == "all" {
+			sawAll = true
+
+			break
+		}
+
+		if name == "redirect" {
+			redirectTerm = term
+
+			continue
+		}
+
 		prefixes, termErrs := e.expandTerm(term, domain, depth)
+		errs = append(errs, termErrs...)
+
+		for _, p := range prefixes {
+			set[p] = struct{}{}
+		}
+	}
+
+	// redirect 只在记录不含 all 时，于机制处理后展开。
+	if !sawAll && redirectTerm != "" && !e.limitReached {
+		prefixes, termErrs := e.expandTerm(redirectTerm, domain, depth)
 		errs = append(errs, termErrs...)
 
 		for _, p := range prefixes {

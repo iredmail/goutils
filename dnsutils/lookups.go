@@ -57,9 +57,6 @@ type Resolver interface {
 	LookupDMARC(domain string) (notfound bool, records []string, errText string)
 	LookupSPF(domain string) (notfound bool, records []string, errText string)
 	LookupRecursiveSPF(domain string, _totalQueries int, dnsType ...uint16) (notfound bool, spf []string, totalQueries int, errText string)
-	// LookupRecursiveSPFIPs 递归展开域名的 SPF 记录，返回其中所有可静态确定的 IP/CIDR。
-	// notfound 为 true 表示该域名没有发布 SPF 记录；maxQueries 限制本次展开的 DNS 查询次数。
-	LookupRecursiveSPFIPs(domain string, maxQueries ...int) (notfound bool, cidrs []string, errText string)
 	LookupSRV(domain, dnsTypeStr string) (notfound bool, records []SRVRecord, errText string)
 	LookupPtr(ip string) (notfound bool, records []string, errText string)
 }
