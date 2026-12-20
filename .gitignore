@@ -1,5 +1,6 @@
 .idea/
 .DS_Store
+/.worktrees/
 
 # Binaries for programs and plugins
 bin/
