@@ -1,6 +1,7 @@
 package ctxutils
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -26,4 +27,10 @@ func TestNewPageMetadata(t *testing.T) {
 			require.Equal(t, tt.want, NewPageMetadata(tt.total, tt.page, tt.limit))
 		})
 	}
+}
+
+func TestPageMetadataJSON(t *testing.T) {
+	raw, err := json.Marshal(NewPageMetadata(11, 2, 5))
+	require.NoError(t, err)
+	require.JSONEq(t, `{"total":11,"current_page":2,"total_pages":3}`, string(raw))
 }
