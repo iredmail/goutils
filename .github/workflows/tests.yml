@@ -1,5 +1,12 @@
 name: Run unittests.
-on: [push]
+on:
+  push:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.agents/**'
+      - '.gitignore'
+      - '.opencodereview/**'
 jobs:
   build:
     runs-on: ubuntu-26.04
