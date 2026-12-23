@@ -51,10 +51,10 @@ github.com/gofiber/fiber/v2 v2.52.16 h1:lBemN7sjeTPwEdK/9AIAQ3YpYpzEZefiWI/vQT/6
 github.com/gofiber/fiber/v2 v2.52.16/go.mod h1:dFf1PKExrrSfg/hvoP2yXL35W3bGlzZf71KX+IYzkpg=
 github.com/gofiber/fiber/v3 v3.8.0 h1:yzYnmhu7/aOzVTjFuVwd5F7zx8Wgbp5oI7iPEIRMq+M=
 github.com/gofiber/fiber/v3 v3.8.0/go.mod h1:JTJy+LkEI+vMWcys5zjLJPyfmgQ4ykVVcPpbMNIg+OY=
-github.com/gofiber/schema v1.11.3 h1:dfO/6rctquQs6J7GJGKbGDUiBHq4naSAx3+PX6GdRiM=
-github.com/gofiber/schema v1.11.3/go.mod h1:I/XJCYksHGxe1zGTGH+v7EKyljGdahwQPlf1Cj0/Fqk=
-github.com/gofiber/utils/v2 v2.6.6 h1:sQh7xRZSzcq6WG/l311J4GTbeJy0AcSf+9MEo8t6350=
-github.com/gofiber/utils/v2 v2.6.6/go.mod h1:AcFb3ONJbN3XKoJbDGJ3+lpZ4TFku9GGehB7cWMeic4=
+github.com/gofiber/schema v1.11.4 h1:F1a+gCtrIFCKzLPG17fB9Dk8a8Vag5Ub3DSK6Afauf4=
+github.com/gofiber/schema v1.11.4/go.mod h1:ASG2TF6FMXQpbB295Zs79Tk8AVuMVq86OxRjJ14PKss=
+github.com/gofiber/utils/v2 v2.6.7 h1:xyc2BijMsPyxFJhNgHuoK7jOXrY1fX6P39I7kgvgi9s=
+github.com/gofiber/utils/v2 v2.6.7/go.mod h1:kdvahNnxsRI6+HkSl6tD1WLfUrGRSAhyvDoGuSb6VKA=
 github.com/gogs/chardet v0.0.0-20211120154057-b7413eaefb8f h1:3BSP1Tbs2djlpprl7wCLuiqMaUh5SJkkzI2gDs+FgLs=
 github.com/gogs/chardet v0.0.0-20211120154057-b7413eaefb8f/go.mod h1:Pcatq5tYkCW2Q6yrR2VRHlbHpZ/R4/7qyL1TCF7vl14=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
@@ -95,8 +95,8 @@ github.com/mattn/go-colorable v0.1.16 h1:+2YjeAe7xP1OQbZW1jERPWWCDLlNqFNCvjiqGiA
 github.com/mattn/go-colorable v0.1.16/go.mod h1:6LmQG8QLFO4G5z1gPvYEzlUgJ2wF+stgPZH1UqBm1s8=
 github.com/mattn/go-isatty v0.0.24 h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsReI=
 github.com/mattn/go-isatty v0.0.24/go.mod h1:nMCL3Zebbrt45jsMDgnfIwz6ydEQApk5oEI3HqDio6A=
-github.com/mattn/go-runewidth v0.0.33 h1:BoxdQzNnvDw9D2HeR+cOAY/d+SsyN7kVARRr/D40ftM=
-github.com/mattn/go-runewidth v0.0.33/go.mod h1:3qAiGCV4Koz/yuveO58qUefmUTRm8r0IGEXZ9jeHp/8=
+github.com/mattn/go-runewidth v0.0.34 h1:/ycPEArDBhLjLY+ftw9LkAbJXvsBNDvDxKDDDHE6mOk=
+github.com/mattn/go-runewidth v0.0.34/go.mod h1:3qAiGCV4Koz/yuveO58qUefmUTRm8r0IGEXZ9jeHp/8=
 github.com/mattn/go-sqlite3 v1.14.53 h1:mnTM0owzUMrKuLo+0w51NUiB0ir2Fo7kFXlPt/l3BGs=
 github.com/mattn/go-sqlite3 v1.14.53/go.mod h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzWv5gtm9sB6w=
 github.com/miekg/dns v1.1.72 h1:vhmr+TF2A3tuoGNkLDFK9zi36F2LS+hKTRW0Uf8kbzI=
