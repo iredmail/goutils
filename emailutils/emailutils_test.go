@@ -36,6 +36,32 @@ func TestIsEmail(t *testing.T) {
 	assert.False(t, IsEmail("user@[]"))
 }
 
+func TestIsEmailCurlyBraces(t *testing.T) {
+	tests := []struct {
+		name  string
+		email string
+	}{
+		{
+			name:  "Microsoft 365 system mailbox",
+			email: "SystemMailbox{1f05a927-99e4-498a-9a95-a1eebbaef5d5}@progressiveinsurance.com.my",
+		},
+		{
+			name:  "braces at local part boundaries",
+			email: "{SystemMailbox}@example.com",
+		},
+		{
+			name:  "IP address domain",
+			email: "SystemMailbox{1f05a927-99e4-498a-9a95-a1eebbaef5d5}@[192.168.1.1]",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.True(t, IsEmail(tt.email))
+		})
+	}
+}
+
 func TestIsDomain(t *testing.T) {
 	// IsDomain
 	assert.True(t, IsDomain("abc.com"))
