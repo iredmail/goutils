@@ -12,7 +12,6 @@ func TestIsEmail(t *testing.T) {
 	assert.False(t, IsEmail("abc.com"))
 	assert.False(t, IsEmail("user.123@abc@abc.com"))
 	assert.False(t, IsEmail("user@domain"))
-	assert.False(t, IsEmail("win-q1hgaa9hc1g$@b.io")) // $
 	assert.False(t, IsEmail("lcastaã±eda@ruska.com.pe"))
 
 	// Valid
@@ -24,7 +23,8 @@ func TestIsEmail(t *testing.T) {
 	assert.True(t, IsEmail("user~name@abc.com"))  // ~
 	assert.True(t, IsEmail("user*name@abc.com"))  // *
 	assert.True(t, IsEmail("user**name@abc.com")) // **
-	assert.False(t, IsEmail("*user@abc.com"))     // prefixed `*`
+	assert.True(t, IsEmail("*user@abc.com"))
+	assert.True(t, IsEmail("win-q1hgaa9hc1g$@b.io"))
 	assert.True(t, IsEmail("user@sub3.sub2.sub1.com"))
 	assert.True(t, IsEmail("lcastaeda@ruska.com.pe"))
 	assert.True(t, IsEmail("bounces+32777391-f0d7-user=iii.com@em6987.great.com"))
@@ -58,6 +58,42 @@ func TestIsEmailCurlyBraces(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.True(t, IsEmail(tt.email))
+		})
+	}
+}
+
+func TestIsEmailAtextSpecialCharacters(t *testing.T) {
+	tests := []struct {
+		name      string
+		character string
+	}{
+		{name: "exclamation mark", character: "!"},
+		{name: "number sign", character: "#"},
+		{name: "dollar sign", character: "$"},
+		{name: "percent sign", character: "%"},
+		{name: "ampersand", character: "&"},
+		{name: "apostrophe", character: "'"},
+		{name: "asterisk", character: "*"},
+		{name: "plus sign", character: "+"},
+		{name: "hyphen", character: "-"},
+		{name: "solidus", character: "/"},
+		{name: "equals sign", character: "="},
+		{name: "question mark", character: "?"},
+		{name: "circumflex accent", character: "^"},
+		{name: "underscore", character: "_"},
+		{name: "grave accent", character: "`"},
+		{name: "left curly brace", character: "{"},
+		{name: "vertical line", character: "|"},
+		{name: "right curly brace", character: "}"},
+		{name: "tilde", character: "~"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			localPart := tt.character + "user" + tt.character + "middle" + tt.character
+
+			assert.True(t, IsEmail(localPart+"@example.com"), "local part: %q", localPart)
+			assert.True(t, IsEmail(localPart+"@[192.168.1.1]"), "local part: %q", localPart)
 		})
 	}
 }
