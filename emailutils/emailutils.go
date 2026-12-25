@@ -346,10 +346,11 @@ func IsValidASCIIHeaderName(name string) bool {
 	return true
 }
 
-// ToLowerWithExt 将邮件地址转换为小写，但保留地址扩展部分（+extension）的大小写。
+// ToLowerWithExt 去除邮件地址首尾空白并转换为小写，但保留地址扩展部分（+extension）的大小写。
 // 例如：UsEr+LoG@ExAmPlE.CoM -> user+LoG@example.com。
-// 注意：传入的 `s` 必须是合法的邮件地址，ToLowerWithExt 内部不检查其是否合法。
+// 注意：传入的 `s` 应为邮件地址（允许首尾空白），ToLowerWithExt 内部不检查其是否合法。
 func ToLowerWithExt(s string) string {
+	s = strings.TrimSpace(s)
 	userExt, domain, _ := strings.Cut(s, "@")
 	username, ext, found := strings.Cut(userExt, "+")
 	if found {

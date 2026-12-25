@@ -368,6 +368,24 @@ func TestToLower(t *testing.T) {
 	assert.Equal(t, expected, result)
 }
 
+func TestToLowerWithExt_TrimsWhitespace(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{name: "with extension", input: "\tUsEr+LoG@ExAmPlE.CoM\r\n", want: "user+LoG@example.com"},
+		{name: "without extension", input: " \tUsEr@ExAmPlE.CoM\n", want: "user@example.com"},
+		{name: "whitespace only", input: " \t\r\n ", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, ToLowerWithExt(tt.input), "input=%q", tt.input)
+		})
+	}
+}
+
 func TestIsTLDDomain(t *testing.T) {
 	// Valid TLD domains
 	assert.True(t, IsTLDDomain("aB"))  // Minimum length (2 characters)
