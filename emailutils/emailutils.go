@@ -17,11 +17,11 @@ import (
 
 var (
 	// Email with traditional domain format, supports local part with letters, digits, and special characters.
-	regexEmail = regexp.MustCompile(`^[\w\-#'~{}][\w\-.+=/&#'~*{}]*@[\w\-][\w\-.]*\.[a-zA-Z0-9\-]{2,25}$`)
+	regexEmail = regexp.MustCompile(`^[\w\-#'~{}][\w\-.+=&#'~*{}]*@[\w\-][\w\-.]*\.[a-zA-Z0-9\-]{2,25}$`)
 
 	// Email with IP address literal in domain part, supports both IPv4 and IPv6.
 	// Format: `user@[IP]` where IP can be IPv4 (1.2.3.4) or IPv6 (2001:db8::1)
-	regexEmailWithIPDomain = regexp.MustCompile(`^[\w\-#{}][\w\-.+=/&#{}]*@\[[\da-fA-F:.]+]$`)
+	regexEmailWithIPDomain = regexp.MustCompile(`^[\w\-#{}][\w\-.+=&#{}]*@\[[\da-fA-F:.]+]$`)
 
 	// Domain must start with an alphanumeric character, then may contain alnum, dot or hyphen,
 	// and must end with a dot + 2-25 alphanumeric TLD. This forbids leading dot or hyphen.

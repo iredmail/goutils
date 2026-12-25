@@ -36,6 +36,27 @@ func TestIsEmail(t *testing.T) {
 	assert.False(t, IsEmail("user@[]"))
 }
 
+func TestIsEmailRejectsSlash(t *testing.T) {
+	tests := []struct {
+		name  string
+		email string
+	}{
+		{name: "前导斜杠", email: "/user@example.com"},
+		{name: "中间斜杠", email: "user/name@example.com"},
+		{name: "末尾斜杠", email: "user/@example.com"},
+		{name: "前导斜杠 IP 域名", email: "/user@[192.168.1.1]"},
+		{name: "中间斜杠 IP 域名", email: "user/name@[192.168.1.1]"},
+		{name: "末尾斜杠 IP 域名", email: "user/@[192.168.1.1]"},
+		{name: "含扩展的中间斜杠", email: "user/name+ext@example.com"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.False(t, IsEmail(tt.email), "email=%q", tt.email)
+		})
+	}
+}
+
 func TestIsEmailCurlyBraces(t *testing.T) {
 	tests := []struct {
 		name  string
