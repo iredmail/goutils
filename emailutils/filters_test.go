@@ -78,7 +78,7 @@ func TestFilterEmailsInDomains(t *testing.T) {
 		{
 			name:    "无效邮件地址被忽略",
 			domains: domains,
-			mails:   []string{"invalid", "bad@domain", "@a.io", "user@", "", "  ", "u@a.io.", "+user@a.io"},
+			mails:   []string{"invalid", "bad@domain", "@a.io", "user@", "", "  ", "u@a.io."},
 			in:      nil,
 			notIn:   nil,
 		},

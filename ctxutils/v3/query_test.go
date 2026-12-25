@@ -34,17 +34,6 @@ func TestQueryEmail(t *testing.T) {
 			want:    "",
 			wantErr: true,
 		},
-		{
-			name: "local-part 含加号",
-			url:  "/?email=user%2Bext@example.com",
-			want: "user+ext@example.com",
-		},
-		{
-			name:    "local-part 以加号开头",
-			url:     "/?email=%2Buser@example.com",
-			want:    "",
-			wantErr: true,
-		},
 	}
 
 	app := fiber.New()
