@@ -368,14 +368,19 @@ func TestToLower(t *testing.T) {
 	assert.Equal(t, expected, result)
 }
 
-func TestToLowerWithExt_TrimsWhitespace(t *testing.T) {
+func TestToLowerWithExt_TrimsOnlySurroundingWhitespace(t *testing.T) {
 	tests := []struct {
 		name  string
 		input string
 		want  string
 	}{
-		{name: "with extension", input: "\tUsEr+LoG@ExAmPlE.CoM\r\n", want: "user+LoG@example.com"},
+		{
+			name:  "preserve whitespace within all components",
+			input: " \tUsEr \t+ \tLoG \t@ \tExAmPlE.CoM \r\n",
+			want:  "user \t+ \tLoG \t@ \texample.com",
+		},
 		{name: "without extension", input: " \tUsEr@ExAmPlE.CoM\n", want: "user@example.com"},
+		{name: "without extension and internal whitespace", input: "UsEr \t@ \tExAmPlE.CoM", want: "user \t@ \texample.com"},
 		{name: "whitespace only", input: " \t\r\n ", want: ""},
 	}
 
