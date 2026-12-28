@@ -152,3 +152,12 @@ func ParamString(ctx *fiber.Ctx, name string, defaultValue ...string) (isEmpty b
 
 	return
 }
+
+// ParamLowerString 获取指定的 URL parameter，移除首尾空白并转换为小写。
+// 参数和空值语义与 ParamString 一致。
+func ParamLowerString(ctx *fiber.Ctx, name string, defaultValue ...string) (isEmpty bool, value string) {
+	isEmpty, value = ParamString(ctx, name, defaultValue...)
+	value = strings.ToLower(value)
+
+	return
+}

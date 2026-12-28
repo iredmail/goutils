@@ -93,3 +93,49 @@ func TestParamEmailWithoutExt(t *testing.T) {
 		})
 	}
 }
+
+func TestParamLowerString(t *testing.T) {
+	app := fiber.New()
+	handler := func(ctx fiber.Ctx) error {
+		isEmpty, value := ParamLowerString(ctx, "value")
+
+		return ctx.JSON(fiber.Map{"empty": isEmpty, "value": value})
+	}
+	app.Get("/", handler)
+	app.Get("/:value", handler)
+	app.Get("/default/value", func(ctx fiber.Ctx) error {
+		isEmpty, value := ParamLowerString(ctx, "", "Default VALUE")
+
+		return ctx.JSON(fiber.Map{"empty": isEmpty, "value": value})
+	})
+	app.Get("/default/empty", func(ctx fiber.Ctx) error {
+		isEmpty, value := ParamLowerString(ctx, "")
+
+		return ctx.JSON(fiber.Map{"empty": isEmpty, "value": value})
+	})
+
+	tests := []struct {
+		name     string
+		path     string
+		wantBody string
+	}{
+		{name: "mixed case and escaped space", path: "/Hello%20WORLD", wantBody: `{"empty":false,"value":"hello world"}`},
+		{name: "escaped percent and at sign", path: "/%2561Brief%40Example.COM", wantBody: `{"empty":false,"value":"%61brief@example.com"}`},
+		{name: "whitespace only", path: "/%20%20", wantBody: `{"empty":true,"value":""}`},
+		{name: "missing route value", path: "/", wantBody: `{"empty":true,"value":""}`},
+		{name: "default value", path: "/default/value", wantBody: `{"empty":false,"value":"default value"}`},
+		{name: "empty default value", path: "/default/empty", wantBody: `{"empty":true,"value":""}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, err := app.Test(httptest.NewRequest(fiber.MethodGet, tt.path, nil))
+			require.NoError(t, err)
+			defer resp.Body.Close()
+
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.wantBody, string(body))
+		})
+	}
+}
