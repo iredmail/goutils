@@ -32,6 +32,12 @@ func TestIsEmail(t *testing.T) {
 	assert.True(t, IsEmail("user@sub3.sub2.sub1.com"))
 	assert.True(t, IsEmail("lcastaeda@ruska.com.pe"))
 	assert.True(t, IsEmail("bounces+32777391-f0d7-user=iii.com@em6987.great.com"))
+	assert.True(t, IsEmail("%61brief58@source.invalid"))
+	assert.True(t, IsEmail("brief58%teil@source.invalid"))
+	assert.True(t, IsEmail("brief58%@source.invalid"))
+	assert.True(t, IsEmail("%user@[192.168.1.1]"))
+	assert.True(t, IsEmail("user%name@[192.168.1.1]"))
+	assert.True(t, IsEmail("user%@[192.168.1.1]"))
 
 	// IP address as domain part.
 	assert.True(t, IsEmail("user@[192.168.1.1]"))
