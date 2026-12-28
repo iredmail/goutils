@@ -6,6 +6,16 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestFilterSameDomainEmails(t *testing.T) {
+	same, others, orig := FilterSameDomainEmails("a.io", []string{"User*+Ext@A.IO", "Other@B.IO", "*Ignored@A.IO"})
+	assert.Equal(t, []string{"user*@a.io"}, same)
+	assert.Equal(t, []string{"other@b.io"}, others)
+	assert.Equal(t, map[string]string{
+		"user*@a.io": "user*+Ext@a.io",
+		"other@b.io": "other@b.io",
+	}, orig)
+}
+
 func TestFilterEmailsInDomains(t *testing.T) {
 	// domains 包含重复项、大小写不一致、前后空格以及空串。
 	domains := []string{"a.io", "A.IO", " b.com ", "B.Com", "a.io", "", "  "}
@@ -81,6 +91,14 @@ func TestFilterEmailsInDomains(t *testing.T) {
 			mails:   []string{"invalid", "bad@domain", "@a.io", "user@", "", "  ", "u@a.io."},
 			in:      nil,
 			notIn:   nil,
+		},
+		{
+			name:      "local-part 包含星号",
+			domains:   []string{"a.io"},
+			mails:     []string{"User*+Ext@A.IO", "Other*User@B.IO", "*Ignored@A.IO"},
+			removeExt: true,
+			in:        []string{"user*@a.io"},
+			notIn:     []string{"other*user@b.io"},
 		},
 		{
 			name:    "空 domains：所有有效地址均为 notIn",

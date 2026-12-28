@@ -24,7 +24,11 @@ func TestIsEmail(t *testing.T) {
 	assert.True(t, IsEmail("user~name@abc.com"))  // ~
 	assert.True(t, IsEmail("user*name@abc.com"))  // *
 	assert.True(t, IsEmail("user**name@abc.com")) // **
-	assert.False(t, IsEmail("*user@abc.com"))     // prefixed `*`
+	assert.True(t, IsEmail("user*@abc.com"))
+	assert.True(t, IsEmail("user*name@[192.168.1.1]"))
+	assert.True(t, IsEmail("user*@[192.168.1.1]"))
+	assert.False(t, IsEmail("user@*.com"))
+	assert.False(t, IsEmail("user@example.*"))
 	assert.True(t, IsEmail("user@sub3.sub2.sub1.com"))
 	assert.True(t, IsEmail("lcastaeda@ruska.com.pe"))
 	assert.True(t, IsEmail("bounces+32777391-f0d7-user=iii.com@em6987.great.com"))
@@ -34,6 +38,25 @@ func TestIsEmail(t *testing.T) {
 	assert.True(t, IsEmail("user@[2001:db8::1]"))
 	assert.False(t, IsEmail("user@[999.168.1.1]"))
 	assert.False(t, IsEmail("user@[]"))
+}
+
+func TestIsEmailRejectsLeadingAsterisk(t *testing.T) {
+	tests := []struct {
+		name  string
+		email string
+	}{
+		{name: "传统域名", email: "*user@example.com"},
+		{name: "仅星号 local-part", email: "*@example.com"},
+		{name: "IP 字面量域名", email: "*user@[192.168.1.1]"},
+		{name: "仅星号 local-part IP 字面量域名", email: "*@[192.168.1.1]"},
+		{name: "首尾空白后的前导星号", email: "  *user@example.com  "},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.False(t, IsEmail(tt.email), "email=%q", tt.email)
+		})
+	}
 }
 
 func TestIsEmailRejectsSlash(t *testing.T) {
@@ -121,6 +144,8 @@ func TestExtractUsername(t *testing.T) {
 	assert.Equal(t, ExtractUsername("user"), "user")          // invalid email
 	assert.Equal(t, ExtractUsername("user@A.io"), "user")     // valid
 	assert.Equal(t, ExtractUsername("user+ext@A.io"), "user") // valid with extension
+	assert.Equal(t, ExtractUsername("User*@A.io"), "user*")
+	assert.Equal(t, ExtractUsername("*User@A.io"), "*User@A.io")
 }
 
 func TestStripExtension(t *testing.T) {
@@ -128,6 +153,8 @@ func TestStripExtension(t *testing.T) {
 	assert.Equal(t, StripExtension("User@A.Io"), "user@a.io")
 	assert.Equal(t, StripExtension("User+ext-123=456@a.iO"), "user@a.io")
 	assert.Equal(t, StripExtension("User-123=456@A.iO"), "user-123=456@a.io")
+	assert.Equal(t, StripExtension("User*+Ext@A.Io"), "user*@a.io")
+	assert.Equal(t, StripExtension("*User+Ext@A.Io"), "*User+Ext@A.Io")
 }
 
 func TestParseNameAndAddress(t *testing.T) {
@@ -311,10 +338,10 @@ func TestParseAddressList(t *testing.T) {
 }
 
 func TestFilterValidEmails(t *testing.T) {
-	emails := []string{"a", "b.io", "user@c.io", "d@", "e@f.com", "g+ext@h.com"}
+	emails := []string{"a", "b.io", "user@c.io", "d@", "e@f.com", "g+ext@h.com", "User*@A.IO", "*User@A.IO"}
 	valid, invalid := FilterValidEmails(emails)
-	assert.Equal(t, []string{"user@c.io", "e@f.com", "g+ext@h.com"}, valid)
-	assert.Equal(t, []string{"a", "b.io", "d@"}, invalid)
+	assert.Equal(t, []string{"user@c.io", "e@f.com", "g+ext@h.com", "user*@a.io"}, valid)
+	assert.Equal(t, []string{"a", "b.io", "d@", "*user@a.io"}, invalid)
 }
 
 func TestFilterValidDomains(t *testing.T) {
@@ -446,6 +473,9 @@ func TestExtractEmailsInCommaString(t *testing.T) {
 		// Email with address extension
 		{"u1@a.io, u2+Ext@a.io", []string{"u1@a.io", "u2+Ext@a.io"}},
 
+		// Email with an asterisk in local-part
+		{"U1*@A.io, U2*Ext@a.io, *U3@A.io", []string{"u1*@a.io", "u2*ext@a.io"}},
+
 		// Email with upper cases in username and domain parts.
 		{"UsEr1@A.iO, uSeR2+ExT@a.io", []string{"user1@a.io", "user2+ExT@a.io"}},
 	}
@@ -497,4 +527,43 @@ func TestExtractUsernameExtDomain(t *testing.T) {
 	assert.Equal(t, "user", username)
 	assert.Equal(t, "TAG", ext)
 	assert.Equal(t, "[192.168.1.1]", domain)
+
+	username, ext, domain, ok = ExtractUsernameExtDomain("UsEr*+LoG@A.IO")
+	assert.True(t, ok)
+	assert.Equal(t, "user*", username)
+	assert.Equal(t, "LoG", ext)
+	assert.Equal(t, "a.io", domain)
+
+	username, ext, domain, ok = ExtractUsernameExtDomain("*UsEr+LoG@A.IO")
+	assert.False(t, ok)
+	assert.Empty(t, username)
+	assert.Empty(t, ext)
+	assert.Empty(t, domain)
+}
+
+func TestExtractUsernameAndDomain(t *testing.T) {
+	username, domain, valid := ExtractUsernameAndDomain("User*@A.IO")
+	assert.True(t, valid)
+	assert.Equal(t, "user*", username)
+	assert.Equal(t, "a.io", domain)
+
+	username, domain, valid = ExtractUsernameAndDomain("*User@A.IO")
+	assert.False(t, valid)
+	assert.Empty(t, username)
+	assert.Empty(t, domain)
+}
+
+func TestExtractExtension(t *testing.T) {
+	assert.Equal(t, "ext", ExtractExtension("User*+ext@A.IO"))
+	assert.Empty(t, ExtractExtension("*User+ext@A.IO"))
+}
+
+func TestToLowerWithoutExt(t *testing.T) {
+	assert.Equal(t, "user*@example.com", ToLowerWithoutExt("UsEr*+LoG@ExAmPlE.CoM"))
+	assert.Equal(t, "*UsEr+LoG@ExAmPlE.CoM", ToLowerWithoutExt("*UsEr+LoG@ExAmPlE.CoM"))
+}
+
+func TestObfuscateAddresses(t *testing.T) {
+	assert.Equal(t, []string{"us*@*.io"}, ObfuscateAddresses("User*@A.IO"))
+	assert.Empty(t, ObfuscateAddresses("*User@A.IO"))
 }

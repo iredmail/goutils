@@ -23,6 +23,16 @@ func TestQueryEmail(t *testing.T) {
 			want: "user@example.com",
 		},
 		{
+			name: "local-part 末尾星号",
+			url:  "/?email=User*@Example.COM",
+			want: "user*@example.com",
+		},
+		{
+			name:    "local-part 以星号开头",
+			url:     "/?email=*User@Example.COM",
+			wantErr: true,
+		},
+		{
 			name:    "缺少 email 参数",
 			url:     "/",
 			want:    "",
@@ -50,6 +60,7 @@ func TestQueryEmail(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			resp, err := app.Test(httptest.NewRequest(fiber.MethodGet, tt.url, nil))
 			require.NoError(t, err)
+			defer resp.Body.Close()
 
 			body, err := io.ReadAll(resp.Body)
 			require.NoError(t, err)
@@ -80,10 +91,53 @@ func TestQueryEmailIgnoresRouteParam(t *testing.T) {
 
 	resp, err := app.Test(httptest.NewRequest(fiber.MethodGet, "/user@example.com", nil))
 	require.NoError(t, err)
+	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 
 	assert.Equal(t, fiber.StatusBadRequest, resp.StatusCode)
 	assert.Equal(t, "INVALID_EMAIL", string(body))
+}
+
+func TestQueryParticipant(t *testing.T) {
+	tests := []struct {
+		name    string
+		url     string
+		want    string
+		wantErr bool
+		errBody string
+	}{
+		{name: "local-part 末尾星号", url: "/?participant=User*@Example.COM", want: "User*@Example.COM"},
+		{name: "local-part 以星号开头", url: "/?participant=*User@Example.COM", wantErr: true, errBody: "INVALID_EMAIL"},
+	}
+
+	app := fiber.New()
+	app.Get("/", func(ctx fiber.Ctx) error {
+		addr, err := QueryParticipant(ctx)
+		if err != nil {
+			return ctx.Status(fiber.StatusBadRequest).SendString(err.Error())
+		}
+
+		return ctx.SendString(addr)
+	})
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, err := app.Test(httptest.NewRequest(fiber.MethodGet, tt.url, nil))
+			require.NoError(t, err)
+			defer resp.Body.Close()
+
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			if tt.wantErr {
+				assert.Equal(t, fiber.StatusBadRequest, resp.StatusCode)
+				assert.Equal(t, tt.errBody, string(body))
+				return
+			}
+
+			assert.Equal(t, fiber.StatusOK, resp.StatusCode)
+			assert.Equal(t, tt.want, string(body))
+		})
+	}
 }

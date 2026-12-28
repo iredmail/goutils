@@ -21,7 +21,7 @@ var (
 
 	// Email with IP address literal in domain part, supports both IPv4 and IPv6.
 	// Format: `user@[IP]` where IP can be IPv4 (1.2.3.4) or IPv6 (2001:db8::1)
-	regexEmailWithIPDomain = regexp.MustCompile(`^[\w\-#{}][\w\-.+=&#{}]*@\[[\da-fA-F:.]+]$`)
+	regexEmailWithIPDomain = regexp.MustCompile(`^[\w\-#{}][\w\-.+=&#*{}]*@\[[\da-fA-F:.]+]$`)
 
 	// Domain must start with an alphanumeric character, then may contain alnum, dot or hyphen,
 	// and must end with a dot + 2-25 alphanumeric TLD. This forbids leading dot or hyphen.
@@ -46,6 +46,7 @@ func allAreDigits(s string) bool {
 }
 
 // IsEmail 校验给定字符串是否为格式正确的邮件地址。
+// local-part 允许在中间或末尾使用 `*`，但不能以 `*` 开头。
 // 支持两种类型的域名：
 //   - 传统域名格式：user@example.com
 //   - IP 地址字面量：user@[192.168.1.1] 或 user@[2001:db8::1]
@@ -223,7 +224,7 @@ func ExtractDomainFromEmail(e string) string {
 }
 
 // StripExtension 移除邮件地址里的 `+extension` 扩展。
-// 注意：始终将 `email` 转换为小写再返回。
+// 注意：有效地址始终转换为小写再返回，无效地址原样返回。
 func StripExtension(email string) string {
 	if !IsEmail(email) {
 		return email
@@ -365,7 +366,7 @@ func ToLowerWithExt(s string) string {
 }
 
 // ToLowerWithoutExt 将邮件地址转换为小写，并且移除地址扩展（+extension）。
-// 例如：UsEr+LoG@ExAmPlE.CoM -> user@example.com。
+// 例如：UsEr+LoG@ExAmPlE.CoM -> user@example.com。无效地址原样返回。
 func ToLowerWithoutExt(s string) string {
 	if !IsEmail(s) {
 		return s
