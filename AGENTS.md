@@ -7,7 +7,7 @@
 
 - module：`github.com/iredmail/goutils`；Go 1.27.5。
 - 公共工具库，被 `ee`、`gosible`、`spiderd` 等项目直接依赖，API 兼容性优先。
-- 同时提供 fiber v2（`ctxutils`）与 fiber v3（`ctxutils/v3`）两套 API。
+- 同时提供 fiber v2（`ctxutils`）、fiber v3（`ctxutils/v3`）以及基于 fiber v3 全局解码参数的 `ctxutils/v4` API。
 - 主要包：`ctxutils`、`dbutils`、`dnsutils`、`emailutils`、`logger`、`respcode`、
   `sqlutils`、`timeutils`、`sslcert`、`slice`、`smtpclient`、`i18n`、`htmlfunc`、`pwhash`。
 - 测试：`testing` + testify。
@@ -24,7 +24,8 @@
 
 - 导出 API 视为契约：签名、返回值语义（nil/空切片）、错误类型不要随意改变；必须破坏时
   先弃用（文档注释标 `Deprecated:`）并说明迁移方式。
-- `ctxutils` 与 `ctxutils/v3` 必须同步修改，两边都跑测试。
+- `ctxutils` 与 `ctxutils/v3` 必须同步修改；`ctxutils/v3` 新增或修改导出 API 时同步 `ctxutils/v4` 的 API 表面并运行三套测试，v4 的全局路径解码契约差异除外。
+- `ctxutils/v4` 只使用 fiber v3，要求应用启用 `UnescapePath=true`，不得在参数 helper 内再次调用 `url.PathUnescape`。
 - 工具函数不 `panic`、不 `os.Exit`、不 `log.Fatal`；错误用 `%w` 保留错误链。
 - 导出符号必须有文档注释；非直观的返回值语义（例如“不存在时 err 为 nil”）写进注释。
 - 类型断言一律 comma-ok；尽量不用 `reflect`，确需使用必须有测试覆盖。

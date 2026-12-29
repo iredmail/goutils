@@ -4,6 +4,10 @@ __NOTE__: It's for personal use, we don't accept feature requests and PRs.
 
 - `ctxutils`: Util functions for [`gofiber`](https://gofiber.io) web framework,
   mostly `fiber.Ctx`.
+- `ctxutils/v3`: Fiber v3 API with compatibility path unescaping in parameter helpers.
+- `ctxutils/v4`: The corresponding Fiber v3 API for applications configured with
+  `fiber.Config{UnescapePath: true}`. Fiber decodes path parameters once; v4
+  validates and normalizes them without calling `url.PathUnescape` again.
 - `dnsutils`: Util functions for DNS queries.
 - `emailutils`: Util functions for handling email addresses, domain names, etc.
 - `i18n`: simple i18n support.
