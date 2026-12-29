@@ -25,11 +25,13 @@ func requestV4(t *testing.T, app *fiber.App, req *http.Request) (*http.Response,
 	return resp, string(body)
 }
 
-func requestRawPathV4(t *testing.T, app *fiber.App, path string) (int, string) {
+// requestRawV4 直接把 path 作为请求目标交给 Fiber，不经过 fasthttp 的请求行校验，
+// 因此能覆盖线上到不了 Fiber 的目标形态。
+func requestRawV4(t *testing.T, app *fiber.App, method, path string) (int, string) {
 	t.Helper()
 
 	var req fasthttp.Request
-	req.Header.SetMethod(fiber.MethodGet)
+	req.Header.SetMethod(method)
 	req.Header.SetHost("example.com")
 	req.SetRequestURI(path)
 
@@ -170,12 +172,59 @@ func TestMalformedPercentEscapesFollowFiberSemantics(t *testing.T) {
 	})
 
 	for _, path := range []string{"/string/%zz", "/string/%25zz"} {
-		status, body := requestRawPathV4(t, app, path)
+		status, body := requestRawV4(t, app, fiber.MethodGet, path)
 		assert.Equal(t, fiber.StatusOK, status)
 		assert.JSONEq(t, `{"empty":false,"value":"%zz"}`, body)
 	}
 
-	status, body := requestRawPathV4(t, app, "/email/user%zz@example.com")
+	status, body := requestRawV4(t, app, fiber.MethodGet, "/email/user%zz@example.com")
 	assert.Equal(t, fiber.StatusOK, status)
 	assert.Equal(t, "user%zz@example.com", body)
+}
+
+func TestEncodedSlashAndDotSegmentsFollowFiberSemantics(t *testing.T) {
+	app := fiber.New(fiber.Config{UnescapePath: true})
+	app.Get("/value/:value", func(ctx fiber.Ctx) error {
+		isEmpty, value := ParamString(ctx, "value")
+
+		return ctx.JSON(fiber.Map{"empty": isEmpty, "value": value})
+	})
+	app.Get("/pair/:a/:b", func(ctx fiber.Ctx) error {
+		return ctx.JSON(fiber.Map{"a": ctx.Params("a"), "b": ctx.Params("b")})
+	})
+	app.Get("/files/*", func(ctx fiber.Ctx) error {
+		return ctx.SendString(ctx.Params("*"))
+	})
+	app.Get("/plus/+", func(ctx fiber.Ctx) error {
+		return ctx.SendString(ctx.Params("+"))
+	})
+
+	tests := []struct {
+		name       string
+		path       string
+		wantStatus int
+		wantBody   string
+		json       bool
+	}{
+		{name: "encoded slash splits the segment", path: "/value/a%2Fb", wantStatus: fiber.StatusNotFound},
+		{name: "encoded slash reaches a deeper route", path: "/pair/a%2Fb", wantStatus: fiber.StatusOK, wantBody: `{"a":"a","b":"b"}`, json: true},
+		{name: "literal encoded slash stays in one parameter", path: "/value/%252F", wantStatus: fiber.StatusOK, wantBody: `{"empty":false,"value":"%2F"}`, json: true},
+		{name: "encoded current segment is removed", path: "/pair/a/%2E/b", wantStatus: fiber.StatusOK, wantBody: `{"a":"a","b":"b"}`, json: true},
+		{name: "encoded parent segment is removed", path: "/pair/x/%2E%2E/a/b", wantStatus: fiber.StatusOK, wantBody: `{"a":"a","b":"b"}`, json: true},
+		{name: "dots inside a parameter are kept", path: "/value/x%2E%2E", wantStatus: fiber.StatusOK, wantBody: `{"empty":false,"value":"x.."}`, json: true},
+		{name: "wildcard keeps the encoded slash", path: "/files/a%2Fb", wantStatus: fiber.StatusOK, wantBody: "a/b"},
+		{name: "plus parameter keeps the encoded slash", path: "/plus/a%2Fb", wantStatus: fiber.StatusOK, wantBody: "a/b"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, body := requestV4(t, app, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			assert.Equal(t, tt.wantStatus, resp.StatusCode)
+			if tt.json {
+				assert.JSONEq(t, tt.wantBody, body)
+			} else if tt.wantBody != "" {
+				assert.Equal(t, tt.wantBody, body)
+			}
+		})
+	}
 }

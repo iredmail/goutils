@@ -25,7 +25,7 @@
 - 导出 API 视为契约：签名、返回值语义（nil/空切片）、错误类型不要随意改变；必须破坏时
   先弃用（文档注释标 `Deprecated:`）并说明迁移方式。
 - `ctxutils` 与 `ctxutils/v3` 必须同步修改；`ctxutils/v3` 新增或修改导出 API 时同步 `ctxutils/v4` 的 API 表面并运行三套测试，v4 的全局路径解码契约差异除外。
-- `ctxutils/v4` 只使用 fiber v3，要求应用启用 `UnescapePath=true`，不得在参数 helper 内再次调用 `url.PathUnescape`。
+- `ctxutils/v4` 只使用 fiber v3，要求应用启用 `UnescapePath=true`，不得在参数 helper 内再次调用 `url.PathUnescape`；应用注册 `RejectInvalidPathEncoding` 后，非法转义与非法 UTF-8 在路由前被拒绝。
 - 工具函数不 `panic`、不 `os.Exit`、不 `log.Fatal`；错误用 `%w` 保留错误链。
 - 导出符号必须有文档注释；非直观的返回值语义（例如“不存在时 err 为 nil”）写进注释。
 - 类型断言一律 comma-ok；尽量不用 `reflect`，确需使用必须有测试覆盖。
