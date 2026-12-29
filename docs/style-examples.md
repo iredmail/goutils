@@ -94,8 +94,8 @@ testify 的 `assert` / `require`（库内已有依赖）。
 
 ## 5. 项目特有约束
 
-- `ctxutils` 同时提供 fiber v2（`ctxutils`）和 fiber v3（`ctxutils/v3`）两套 API：
-  改一处必须同步另一处，测试两边都跑。
+- `ctxutils` 提供 fiber v2（`ctxutils`）、fiber v3（`ctxutils/v3`）和基于 fiber v3 全局解码参数的 `ctxutils/v4` 三套 API：
+  v2/v3 修改必须同步并运行两套测试；v3 导出 API 变化还要同步 v4 并运行三套测试。v4 要求 `UnescapePath=true`，不在 helper 内重复解码。
 - `logger` 定义小接口并给出多种实现：新代码面向 `logger.Logger` 接口，不依赖具体实现。
 - 本库被 `ee`、`gosible`、`spiderd` 等项目直接依赖：改公开 API 前先搜所有使用方，
   并分别跑测试。
